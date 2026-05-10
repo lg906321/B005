@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>积分任务系统 - 积分流水</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', sans-serif; background: #f0f2f5; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px 40px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header h1 { font-size: 24px; }
+        .user-info { display: flex; align-items: center; gap: 20px; }
+        .points { background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-weight: 600; }
+        .logout-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 8px 20px; border-radius: 6px; cursor: pointer; transition: background 0.3s; }
+        .logout-btn:hover { background: rgba(255,255,255,0.3); }
+        .nav { background: white; padding: 0 40px; box-shadow: 0 1px 5px rgba(0,0,0,0.1); }
+        .nav a { display: inline-block; padding: 15px 25px; color: #666; text-decoration: none; font-weight: 500; border-bottom: 3px solid transparent; transition: all 0.3s; }
+        .nav a:hover, .nav a.active { color: #667eea; border-bottom-color: #667eea; }
+        .container { max-width: 1200px; margin: 30px auto; padding: 0 20px; }
+        .card { background: white; border-radius: 12px; padding: 30px; box-shadow: 0 2px 15px rgba(0,0,0,0.08); margin-bottom: 25px; }
+        .card h2 { font-size: 20px; color: #333; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid #f0f2f5; }
+        .table { width: 100%; border-collapse: collapse; }
+        .table th, .table td { padding: 15px; text-align: left; border-bottom: 1px solid #eee; }
+        .table th { background: #f8f9fa; color: #555; font-weight: 600; }
+        .table tr:hover { background: #f8f9fa; }
+        .points-positive { color: #28a745; font-weight: 600; }
+        .type-badge { padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+        .type-sign_in { background: #e3f2fd; color: #1976d2; }
+        .type-task { background: #f3e5f5; color: #7b1fa2; }
+        .type-other { background: #fff3e0; color: #f57c00; }
+        .pagination { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 25px; }
+        .page-btn { padding: 8px 16px; border: 1px solid #ddd; background: white; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+        .page-btn:hover:not(:disabled) { background: #667eea; color: white; border-color: #667eea; }
+        .page-btn:disabled { color: #ccc; cursor: not-allowed; }
+        .page-info { color: #666; }
+        .empty-state { text-align: center; color: #999; padding: 40px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>积分任务系统</h1>
+        <div class="user-info">
+            <span id="username">用户</span>
+            <span class="points">积分: <span id="totalPoints">0</span></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+    <div class="nav">
+        <a href="/">每日签到</a>
+        <a href="/tasks">积分任务</a>
+        <a href="/history" class="active">积分流水</a>
+    </div>
+    <div class="container">
+        <div class="card">
+            <h2>积分流水记录</h2>
+            <div id="historyContent">
+                <div class="empty-state">加载中...</div>
+            </div>
+            <div id="pagination" class="pagination"></div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        let currentPage = 1;
+        const limit = 10;
+        
+        if (!token) {
+            window.location.href = '/login';
+        }
+        
+        async function init(page = 1) {
+            currentPage = page;
+            try {
+                const statusRes = await fetch('/api/points/sign-in/status', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const statusData = await statusRes.json();
+                if (statusRes.ok) {
+                    document.getElementById('totalPoints').textContent = statusData.totalPoints;
+                }
+                
+                const res = await fetch(`/api/points/history?page=${page}&limit=${limit}`, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                const data = await res.json();
+                renderHistory(data);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+        
+        function renderHistory(data) {
+            const container = document.getElementById('historyContent');
+            const pagination = document.getElementById('pagination');
+            
+            if (!data.data || data.data.length === 0) {
+                container.innerHTML = '<div class="empty-state">暂无积分流水记录</div>';
+                pagination.innerHTML = '';
+                return;
+            }
+            
+            const typeMap = {
+                'sign_in': { label: '签到', class: 'type-sign_in' },
+                'task': { label: '任务', class: 'type-task' },
+                'other': { label: '其他', class: 'type-other' }
+            };
+            
+            container.innerHTML = `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>类型</th>
+                            <th>描述</th>
+                            <th>积分</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${data.data.map(item => `
+                            <tr>
+                                <td>${new Date(item.created_at).toLocaleString()}</td>
+                                <td><span class="type-badge ${typeMap[item.type].class}">${typeMap[item.type].label}</span></td>
+                                <td>${item.description}</td>
+                                <td class="points-positive">+${item.points}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            
+            if (data.totalPages > 1) {
+                pagination.innerHTML = `
+                    <button class="page-btn" onclick="init(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>上一页</button>
+                    <span class="page-info">第 ${currentPage} / ${data.totalPages} 页，共 ${data.total} 条记录</span>
+                    <button class="page-btn" onclick="init(${currentPage + 1})" ${currentPage >= data.totalPages ? 'disabled' : ''}>下一页</button>
+                `;
+            } else {
+                pagination.innerHTML = '';
+            }
+        }
+        
+        async function logout() {
+            localStorage.removeItem('token');
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.href = '/login';
+        }
+        
+        init();
+    </script>
+</body>
+</html>

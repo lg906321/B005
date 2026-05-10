@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>积分任务系统 - 首页</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', sans-serif; background: #f0f2f5; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px 40px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header h1 { font-size: 24px; }
+        .user-info { display: flex; align-items: center; gap: 20px; }
+        .points { background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-weight: 600; }
+        .logout-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 8px 20px; border-radius: 6px; cursor: pointer; transition: background 0.3s; }
+        .logout-btn:hover { background: rgba(255,255,255,0.3); }
+        .nav { background: white; padding: 0 40px; box-shadow: 0 1px 5px rgba(0,0,0,0.1); }
+        .nav a { display: inline-block; padding: 15px 25px; color: #666; text-decoration: none; font-weight: 500; border-bottom: 3px solid transparent; transition: all 0.3s; }
+        .nav a:hover, .nav a.active { color: #667eea; border-bottom-color: #667eea; }
+        .container { max-width: 1200px; margin: 30px auto; padding: 0 20px; }
+        .card { background: white; border-radius: 12px; padding: 30px; box-shadow: 0 2px 15px rgba(0,0,0,0.08); margin-bottom: 25px; }
+        .card h2 { font-size: 20px; color: #333; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid #f0f2f5; }
+        .signin-section { text-align: center; }
+        .signin-card { display: inline-block; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px 60px; border-radius: 20px; box-shadow: 0 10px 40px rgba(102, 126, 234, 0.4); }
+        .signin-btn { background: white; color: #667eea; border: none; padding: 15px 50px; font-size: 18px; font-weight: 600; border-radius: 30px; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; margin-top: 20px; }
+        .signin-btn:hover { transform: translateY(-3px); box-shadow: 0 5px 20px rgba(0,0,0,0.2); }
+        .signin-btn:disabled { background: #ccc; color: #666; cursor: not-allowed; transform: none; box-shadow: none; }
+        .status-text { font-size: 18px; margin-top: 15px; }
+        .message { margin-top: 20px; padding: 12px 20px; border-radius: 8px; display: none; }
+        .message.success { background: #d4edda; color: #155724; display: block; }
+        .message.error { background: #f8d7da; color: #721c24; display: block; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>积分任务系统</h1>
+        <div class="user-info">
+            <span id="username">用户</span>
+            <span class="points">积分: <span id="totalPoints">0</span></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+    <div class="nav">
+        <a href="/" class="active">每日签到</a>
+        <a href="/tasks">积分任务</a>
+        <a href="/history">积分流水</a>
+    </div>
+    <div class="container">
+        <div class="card">
+            <h2>每日签到</h2>
+            <div class="signin-section">
+                <div class="signin-card">
+                    <div style="font-size: 48px; margin-bottom: 10px;">📅</div>
+                    <div style="font-size: 24px; font-weight: 600;">每日签到</div>
+                    <div style="font-size: 16px; opacity: 0.9; margin-top: 5px;">签到可获得 <strong>10</strong> 积分</div>
+                    <button class="signin-btn" id="signinBtn" onclick="signIn()">立即签到</button>
+                    <div class="status-text" id="statusText"></div>
+                </div>
+                <div id="message" class="message"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        
+        if (!token) {
+            window.location.href = '/login';
+        }
+        
+        async function init() {
+            try {
+                const res = await fetch('/api/points/sign-in/status', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                
+                if (res.ok) {
+                    document.getElementById('totalPoints').textContent = data.totalPoints;
+                    const btn = document.getElementById('signinBtn');
+                    const statusText = document.getElementById('statusText');
+                    
+                    if (data.hasSignedToday) {
+                        btn.disabled = true;
+                        btn.textContent = '今日已签到';
+                        statusText.textContent = '明天再来领取奖励吧！';
+                    } else {
+                        statusText.textContent = data.lastSignIn ? '上次签到: ' + new Date(data.lastSignIn).toLocaleDateString() : '快来签到领取积分！';
+                    }
+                } else if (res.status === 401) {
+                    window.location.href = '/login';
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+        
+        async function signIn() {
+            try {
+                const res = await fetch('/api/points/sign-in', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const data = await res.json();
+                
+                const messageDiv = document.getElementById('message');
+                if (res.ok) {
+                    document.getElementById('totalPoints').textContent = data.totalPoints;
+                    document.getElementById('signinBtn').disabled = true;
+                    document.getElementById('signinBtn').textContent = '今日已签到';
+                    document.getElementById('statusText').textContent = '明天再来领取奖励吧！';
+                    messageDiv.textContent = '签到成功！获得 ' + data.pointsEarned + ' 积分';
+                    messageDiv.className = 'message success';
+                } else {
+                    messageDiv.textContent = data.error;
+                    messageDiv.className = 'message error';
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+        
+        async function logout() {
+            localStorage.removeItem('token');
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.href = '/login';
+        }
+        
+        init();
+    </script>
+</body>
+</html>
